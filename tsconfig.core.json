@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "strict": true, "noEmit": true },
+  "include": ["src/shared/**/*.ts", "src/server/**/*.ts", "src/web/dialogs.ts", "src/web/state.ts"],
+  "exclude": ["src/server/test-model.ts"]
+}

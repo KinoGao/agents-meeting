@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Meeting room",
+    "description": "Put several agents and yourself in one room: each brings its own tools, they cross-check each other, and you make the call.",
+    "detail": "docs/DETAIL.md"
+  }
+}

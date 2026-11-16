@@ -1,0 +1,12 @@
+**/config.json
+**/config.local.json
+**/node-path.txt
+**/.wake-state.json
+**/data/
+dist/tests/
+dist/server/test-model.*
+dist/plugin/test-panel.*
+.env*
+.work/
+test-results/
+node_modules/

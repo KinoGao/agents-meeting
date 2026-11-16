@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "rootDir": ".", "outDir": ".work/test-types", "declaration": false },
+  "include": ["tests/**/*.ts", "scripts/**/*.ts", "playwright.config.ts", "src/plugin/host.d.ts"],
+  "exclude": []
+}

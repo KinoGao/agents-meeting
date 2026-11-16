@@ -1,0 +1,22 @@
+# 议事厅：一个 Host 行 + 一个 Client 模块。
+#
+# 这个文件必须在包根（和 package.json 同级）：loader 把 patch 所在目录当作包根，
+# 放子目录里会让 exports 被解析成 plugin/plugin/index.js。
+#
+# 这里只放占位值。真实地址和 token 写 dist/plugin/config.local.json（已 gitignore），
+# 运行时覆盖下面的 config，避免把 token 提交进仓库。
+- insert:
+    - id: agentmeeting
+      name: '@kinogao/agents-meeting'
+      config:
+        serverUrl: ''
+        userToken: ''
+        agentToken: ''
+        agentName: ''
+        pollSeconds: 20
+        # 连不上本机服务时自动把同包的 dist/server/server.js 拉起来，省掉「重启后要手动起服务」
+        autoStart: true
+        # 服务端入口，留空 = 同包的 dist/server/server.js
+        serverScript: ''
+        # 用哪个 node 跑服务端，留空 = 同包 server/node-path.txt，再不行用宿主自带运行时
+        nodePath: ''

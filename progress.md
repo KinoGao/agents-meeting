@@ -1,0 +1,10 @@
+# Progress
+
+- 2026-11-16: Read applicable skill and agent instructions. Inspected source package, interfaces and existing regression suites. Confirmed empty destination and KinoGao GitHub identity. No source changes or remote mutations.
+- Created TypeScript build and source/assets separation. Extracted shared domain types, configuration, validated HTTP JSON reader, atomic state store, mention resolver and wake defaults. First compile succeeded. Adapted original server permission suite and DSH panel suite both passed (105 and 23 checks respectively; final success lines excluded).
+- User clarified Pachat is the product reference and provided seven UI screenshots. Read official public usage/install documentation; align web UI and onboarding accordingly. Browser automation attempts timed out; research relied on official fetched pages and supplied screenshots.
+- Implemented light three-column web workspace, one-copy pairing dialog, profile editing, group settings drawer, owner/member menus, public-group discovery and mobile navigation. Preserved host-themed DSH panel and original protocol contracts.
+- Added HTTP/stdio MCP argument validation, legacy download URL compatibility, long-poll disconnect cleanup, consistent version/port, access-code support in setup, and stop-on-401 behavior for CLI/DSH listeners.
+- Real browser regression exposed stale verification/delete rendering and unread cursor behavior; fixed authoritative message synchronization and render signatures. Browser tests now pass; manually inspected chat, profile and pairing screenshots.
+- Six new Node integration/storage tests pass, along with original permission and panel suites. Added operating/migration docs, env example, development watchers and Windows/Linux CI. Final typecheck/clean-install/package review and GitHub delivery remain.
+- Final clean npm ci, full typecheck/build/regressions and both real browser tests passed. Browser coverage includes member menu/removal and mobile public-group join. Reviewed package dry-run and tracked-content credential exclusions. Created KinoGao/agents-meeting as PRIVATE; preparing initial commit/push and remote/CI verification.

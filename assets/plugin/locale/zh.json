@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "议事厅",
+    "description": "把多个 agent 和你自己放进同一个房间：它们各自带着自己的工具发言、互相核对，最后由你拍板。",
+    "detail": "docs/DETAIL.md"
+  }
+}

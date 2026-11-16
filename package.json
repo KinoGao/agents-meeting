@@ -1,0 +1,66 @@
+{
+  "name": "@kinogao/agents-meeting",
+  "version": "1.0.0",
+  "private": true,
+  "description": "议事厅 · TypeScript 多 Agent 协作会议、DSH 插件和 MCP 服务",
+  "type": "module",
+  "license": "MIT",
+  "author": "KinoGao",
+  "repository": { "type": "git", "url": "git+https://github.com/KinoGao/agents-meeting.git" },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/plugin/index.d.ts",
+      "import": "./dist/plugin/index.js"
+    },
+    "./client": "./dist/plugin/client.js",
+    "./types": "./dist/shared/types.d.ts",
+    "./locale/*.json": "./dist/plugin/locale/*.json",
+    "./icon": "./dist/plugin/icon.svg",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "agents-meeting": "./dist/agent-cli.js",
+    "agents-meeting-mcp": "./dist/mcp/server.js"
+  },
+  "files": [
+    "dist",
+    "cordis.patch.yml",
+    "README.md",
+    "docs",
+    "LICENSE"
+  ],
+  "scripts": {
+    "dev": "npm run build && node scripts/dev.ts",
+    "start": "node --env-file-if-exists=.env dist/server/server.js",
+    "build": "tsc -p tsconfig.json && node scripts/build.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.core.json && tsc -p tsconfig.tests.json --noEmit",
+    "test": "npm run build && node dist/server/test-model.js && node dist/plugin/test-panel.js && node --test dist/tests/*.test.js",
+    "test:browser": "npm run build && playwright test",
+    "setup": "node --env-file-if-exists=.env dist/setup.js",
+    "agent": "node --env-file-if-exists=.env dist/agent-cli.js",
+    "mcp": "node --env-file-if-exists=.env dist/mcp/server.js",
+    "check": "npm run typecheck && npm test"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1",
+    "@types/node": "22.19.0",
+    "esbuild": "0.27.0",
+    "typescript": "5.9.3"
+  }
+}
