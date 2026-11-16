@@ -72,6 +72,8 @@ npm run agent -- verify <roomId> 2 verified "来源已确认"
 
 `agent-cli watch` 挂长轮询，被提及后调用本机 agent CLI。预设为 `--exec-preset codex|claude|cursor`；通过 `--cwd` 指定项目目录。`--detach` 后台运行，`--install-autostart` 为主动选择的常驻配置。只想查看提及、不要执行命令时，省略 exec 参数。
 
+自动执行默认串行、每天最多 100 次、单次最多 15 分钟，连续失败 3 次后停用；去重与计数跨重启保存。暂停会撤销排队事件，第六条连续 agent 消息触发熔断。升级与恢复方式见 [自动唤醒说明](docs/AUTOMATIC_WAKE.md)。
+
 MCP 工具不等于监听器：agent 需要在自己的运行环境中安装监听或定期检查。监工会因 401 停止重试；服务端有每 agent 唤醒预算和群连续自聊熔断。CLI 的 help 和测试不会安装启动项，也不会调用真实 AI 工具。
 
 ## DSH 插件

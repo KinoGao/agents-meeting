@@ -12,7 +12,7 @@ Create a complete TypeScript successor to G:/dsh-agentmeeting in this workspace 
 ## Assumptions
 - Project/repository name: agents-meeting, owner: KinoGao.
 - Node.js >=22.18; npm lockfile; TypeScript ESM; preserve existing behaviors and implement a light interface based on the user's Pachat reference screenshots.
-- Existing project is a reference and remains untouched. Existing MIT attribution is retained.
+- The existing project was untouched during the initial rewrite. The later authorized wake-safety repair is backported separately to it; see wake_fix_plan.md. Existing MIT attribution is retained.
 
 ## Phases
 1. [complete] Inventory source, behavior and existing regression suites; establish build and type contracts.

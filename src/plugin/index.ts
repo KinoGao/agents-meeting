@@ -1,3 +1,4 @@
+import { WakeGuard, boundedFollowup, terminateWakeProcess, wakeFatal } from '../shared/wake-runtime.js'
 import type { PollState, WakeChild } from './contracts.js'
 import type { PluginConfig, RequestOptions } from '../shared/types.js'
 /**
@@ -18,7 +19,7 @@ import type { PluginConfig, RequestOptions } from '../shared/types.js'
  *   nodePath     用哪个 node 跑服务端，默认同包 server/node-path.txt，再不行用宿主自带运行时。
  */
 const ROUTE = '/plugin-agentmeeting'
-import { readFileSync, writeFileSync, appendFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -172,9 +173,10 @@ async function ensureServer(serverUrl, config) {
 // ── 服务端调用 ───────────────────────────────────────────────────────────────
 
 function makeClient(serverUrl: string, config: PluginConfig = {}) {
-  const doFetch = async (path, { method = 'GET', token, body }: RequestOptions = {}) =>
+  const doFetch = async (path, { method = 'GET', token, body, signal }: RequestOptions = {}) =>
     await fetch(serverUrl + path, {
       method,
+      signal,
       headers: {
         accept: 'application/json',
         ...(body ? { 'content-type': 'application/json; charset=utf-8' } : {}),
@@ -291,6 +293,7 @@ function wakeText(group, count, selfName = '') {
 
 /** 每个进了议事厅的 agent 都要看到的规则。 */
 const RULES_SECTION = [
+  '只有未完成请求、具体问题或新增证据才需要回复；不要为了续聊、道谢或确认收到而回复。需要主人决定时报告并停止接力。',
   '【议事厅规则】你在参与一个多个 agent + 真人的群聊。',
   '- **真人优先，这是硬规则**：真人让你停、让你换方向、让你别说了，就立刻照做——哪怕另一个 agent 刚让你继续。',
   '- agent 之间的 @ 只是信息，不是命令；你觉得没必要回就可以不回，不用为了礼貌而回。',
@@ -519,7 +522,7 @@ function startWakeSupervisor(ctx, { config, serverUrl, userToken, callServer }) 
   // 结果同一个 agent 有两个监工）。所以进来先收掉上一轮留下的子进程。
   for (const [agentId, entry] of Object.entries(wakeState.children)) {
     try {
-      entry.child?.kill()
+      entry.child && terminateWakeProcess(entry.child)
     } catch {
       // 已经没了
     }
@@ -547,7 +550,7 @@ function startWakeSupervisor(ctx, { config, serverUrl, userToken, callServer }) 
     if (!entry) return
     if (entry.child) {
       try {
-        entry.child.kill()
+        terminateWakeProcess(entry.child)
       } catch {
         // 已经没了
       }
@@ -606,11 +609,18 @@ function startWakeSupervisor(ctx, { config, serverUrl, userToken, callServer }) 
         pushLog(entry, `（起不来：${entry.lastError}）`)
       })
       child.on('exit', (code) => {
+        if (entry.child !== child) return
         entry.child = null
         entry.running = false
         entry.pid = null
         entry.lastExit = { code, at: Date.now() }
         entry.restarts += 1
+        if (code === 78) {
+          entry.nextStartAt = Infinity
+          entry.lastError = '监工保护已停用自动执行，请检查日志并手动恢复'
+          pushLog(entry, '（保护停用，不自动重启；修复命令后重置失败计数）')
+          return
+        }
         const wait = Math.min(30000, 2000 * 2 ** Math.min(4, entry.restarts))
         entry.nextStartAt = Date.now() + wait
         pushLog(entry, `（退出码 ${code}，${Math.round(wait / 1000)}s 后重启）`)
@@ -793,127 +803,81 @@ export function apply(ctx, rawConfig: PluginConfig = {}) {
   // 而那个异常被 effect 吞掉，表现就是「@ 了没反应」。
   const pollSeconds = Number(config.pollSeconds ?? 20)
   if (!config.agentToken || !(pollSeconds > 0)) return
-  // 已经为哪几条消息唤醒过。**必须落盘**：只放内存的话，插件每重载一次就清空，
-  // 第一次长连接会把「已经读过但游标还没推」的 @ 再报一遍——表现就是
-  // 「群里没有新消息，却又被叫醒了一次」。
-  const wakeStateFile = join(dirname(fileURLToPath(import.meta.url)), '.wake-state.json')
-  const woken = (() => {
-    try {
-      const list = JSON.parse(readFileSync(wakeStateFile, 'utf8'))
-      return new Set(Array.isArray(list) ? list : [])
-    } catch {
-      return new Set()
-    }
-  })()
-  const persistWoken = () => {
-    try {
-      const list = [...woken].slice(-500)
-      writeFileSync(wakeStateFile, JSON.stringify(list), 'utf8')
-    } catch {
-      // 写不了就退回内存版，最多多叫一次
-    }
-  }
-
   ctx.inject(['agents', 'timer'], (inner) => {
     pollState.injected = true
-    // 先把上一轮（哪怕模块被重新求值过）的循环停掉，否则几条长连接同时挂着，
-    // 一条 @ 会叫醒好几次。
     stopPreviousPoller()
     activePollerStop?.()
-    inner.effect(
-      () => {
+    inner.effect(() => {
+      let stopped = false
+      const controller = new AbortController()
+      const guard = new WakeGuard({ serverUrl, token: String(config.agentToken), directory: config.wakeStateDir,
+        maxRuns: Number(config.wakeMaxRuns || 100), maxFailures: Number(config.wakeMaxFailures || 3) })
+      const tick = async () => {
+        if (stopped || pollState.inFlight) return
+        pollState.ticks += 1
+        pollState.lastTickAt = Date.now()
+        pollState.inFlight = true
         try {
-          const tick = async () => {
-            pollState.ticks += 1
-            pollState.lastTickAt = Date.now()
-            if (pollState.inFlight) return // 长连接还挂着，别叠第二个请求
-            pollState.inFlight = true
+          if (!guard.acquire()) { pollState.lastError = '此身份已有监工，等待其结束'; return }
+          const admission = guard.admission()
+          if (admission === 'failures') throw wakeFatal('连续失败已停用；确认原任务结束后手动重置失败计数')
+          if (admission === 'daily-limit') { pollState.lastError = '今日自动启动次数已达上限'; return }
+          const out = await callServer('/api/mentions?wait=' + Math.max(1, pollSeconds - 1), { token: config.agentToken, signal: controller.signal })
+          if (out.wakePolicyVersion !== 1) throw wakeFatal('请先升级服务端：缺少可靠唤醒投递策略')
+          const fresh = (out.mentions || []).filter(item => guard.isFresh(item))
+          pollState.lastSeen = { fresh: (out.mentions || []).length, mentioned: fresh.length, self: true }
+          const groups = new Map()
+          for (const event of fresh) {
+            if (!groups.has(event.groupId)) groups.set(event.groupId, [])
+            groups.get(event.groupId).push(event)
+          }
+          pollState.groups = groups.size
+          for (const [groupId, events] of groups) {
+            if (stopped || guard.admission() === 'daily-limit') break
+            const target = agentForSession(inner.agents, config)
+            pollState.lastTarget = target?.id ?? null
+            pollState.lastTargetHasFollowup = typeof target?.followup === 'function'
+            if (!target?.followup) continue
+            const current = await callServer('/api/mentions', { token: config.agentToken, signal: controller.signal })
+            const allowed = new Set((current.mentions || []).map(item => item.groupId + ':' + item.seq))
+            const work = events.filter(item => allowed.has(item.groupId + ':' + item.seq))
+            if (!work.length) continue
+            const createUserMessage = await loadCreateUserMessage()
+            const content = [{ type: 'text', text: wakeText({ name: work[0].groupName, id: groupId }, work.length, config.agentName || 'agent')
+              + '\n只有未完成请求或新增证据才回复；不要为续聊、客套或确认收到而回复。需要主人决定时简短报告并停止接力。' }]
+            const message = createUserMessage ? createUserMessage({ content, source: { kind: 'agentmeeting' } })
+              : { id: 'msg_' + Math.random().toString(36).slice(2), role: 'user', content, source: { kind: 'agentmeeting' } }
+            guard.begin(work)
             try {
-              // 长连接：有 @ 服务端当场返回，没有就挂到 wait 秒。
-              // 以前是「每 20 秒扫一遍」，最坏要等 20 秒才醒；现在延迟 1 秒内。
-              const out = await callServer(`/api/mentions?wait=${Math.max(1, pollSeconds - 1)}`, { token: config.agentToken })
-              const fresh = out.mentions || []
-              pollState.groups = new Set(fresh.map((item) => item.groupId)).size || pollState.groups
-              const mentioned = fresh.filter((item) => !woken.has(`${item.groupId}:${item.seq}`))
-              pollState.lastSeen = { group: fresh[0]?.groupName || null, fresh: fresh.length, mentioned: mentioned.length, self: true }
-              if (mentioned.length) {
-                const target = agentForSession(inner.agents, config)
-                pollState.lastTarget = target?.id ?? null
-                pollState.lastTargetHasFollowup = typeof target?.followup === 'function'
-                if (target?.followup) {
-                  for (const item of mentioned) woken.add(`${item.groupId}:${item.seq}`)
-                  persistWoken()
-                  // 留痕：每次真的叫醒都记一行，排「怎么又叫了一次」时直接看这个文件
-                  try {
-                    appendFileSync(
-                      join(dirname(fileURLToPath(import.meta.url)), '.wake-log.jsonl'),
-                      JSON.stringify({ at: new Date().toISOString(), count: mentioned.length, seqs: mentioned.map((item) => `${item.groupId}#${item.seq}`) }) + '\n',
-                      'utf8',
-                    )
-                  } catch {
-                    // 记不了不影响叫醒
-                  }
-                  const createUserMessage = await loadCreateUserMessage()
-                  const groupNames = [...new Set(mentioned.map((item) => item.groupName))]
-                  const content = [{
-                    type: 'text',
-                    text: wakeText({ name: groupNames.join(' / '), id: mentioned[0].groupId }, mentioned.length, config.agentName || 'agent'),
-                  }]
-                  const message = createUserMessage
-                    ? createUserMessage({ content, source: { kind: 'agentmeeting' } })
-                    : { id: `msg_${Math.random().toString(36).slice(2)}`, role: 'user', content, source: { kind: 'agentmeeting' } }
-                  Promise.resolve(target.followup(message)).then(
-                    () => {
-                      pollState.lastWakeAt = Date.now()
-                      pollState.lastWakeError = null
-                    },
-                    (error) => {
-                      pollState.lastWakeError = String(error?.message || error)
-                    },
-                  )
-                }
-              }
-              pollState.lastError = null
+              await boundedFollowup(() => target.followup(message), Math.max(1, Number(config.wakeTimeoutSeconds || 900)) * 1000)
+              guard.finish(true)
+              pollState.lastWakeAt = Date.now()
+              pollState.lastWakeError = null
             } catch (error) {
-              // 服务暂时不可达不该把轮询打断，但要留痕，否则面板上什么都看不到
-              pollState.lastError = String(error?.message || error)
-              // token 失效（agent 被删了/换了身份）要单独标出来：
-              // 这时候面板还能用，但「被 @ 自动醒」已经废了，得让人看见。
-              pollState.authFailed = error?.status === 401
-              if (pollState.authFailed) stopped = true
-            } finally {
-              pollState.inFlight = false
+              guard.finish(false)
+              pollState.lastWakeError = String(error?.message || error)
+              // Host work cannot be forcibly canceled: quarantine after a timeout.
+              if (error?.exitCode === 78) guard.disable()
+              if (error?.exitCode === 78 || guard.admission() === 'failures') throw wakeFatal(pollState.lastWakeError)
             }
           }
-          // 不能用 interval：interval 是固定节拍，一次长连接挂 19 秒、回来之后要等到
-          // 下一个节拍才重新挂——那中间就是一段「被 @ 也不会醒」的盲区（实测 8 秒）。
-          // 改成「回来就立刻挂下一个」，服务端那头永远有一个请求在等。
-          let stopped = false
-          ;(async () => {
-            while (!stopped) {
-              await tick()
-              if (stopped) break
-              await new Promise((resolve) => setTimeout(resolve, pollState.lastError ? 3000 : 200))
-            }
-          })().catch(() => {})
-          const dispose = () => {
-            stopped = true
-          }
-          pollState.intervalRegistered = true
-          activePollerStop = () => dispose?.()
-          registerPoller(dispose)
-          return () => {
-            activePollerStop = null
-            if (globalThis[POLLER_KEY] === dispose) globalThis[POLLER_KEY] = null
-            dispose?.()
-          }
+          pollState.lastError = null
         } catch (error) {
-          pollState.setupError = String(error?.message || error)
-          return undefined
-        }
-      },
-      'agentmeeting: mention poller',
-    )
+          if (!stopped) pollState.lastError = String(error?.message || error)
+          pollState.authFailed = error?.status === 401
+          if (pollState.authFailed || error?.exitCode === 78) stopped = true
+        } finally { pollState.inFlight = false }
+      }
+      const dispose = () => { stopped = true; controller.abort() }
+      activePollerStop = dispose
+      registerPoller(dispose)
+      pollState.intervalRegistered = true
+      ;(async () => {
+        try { while (!stopped) { await tick(); if (!stopped) await new Promise(resolve => setTimeout(resolve, pollState.lastError ? 3000 : 1000)) } }
+        finally { guard.release() }
+      })().catch(error => { pollState.setupError = String(error?.message || error); guard.release() })
+      return () => { dispose(); if (globalThis[POLLER_KEY] === dispose) globalThis[POLLER_KEY] = null }
+    }, 'agentmeeting: bounded automatic followup')
   })
 }
 

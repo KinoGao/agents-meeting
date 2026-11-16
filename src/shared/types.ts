@@ -32,6 +32,7 @@ export interface Agent {
   platform: string
   createdAt: string
   wake?: Partial<WakeSettings>
+  wakeHistory?: number[]
 }
 export type Principal = User | Agent
 export interface Member {
@@ -77,6 +78,7 @@ export interface Message {
   text: string
   mentions: string[]
   mentionTags: string[]
+  wakeIds?: string[]
   replyTo: number | null
   replyToName: string | null
   verification: Verification | null
@@ -161,6 +163,7 @@ export interface SendMessageBody {
   replyTo?: number
 }
 export interface RequestOptions {
+  signal?: AbortSignal
   method?: string
   token?: string
   body?: unknown
@@ -179,6 +182,10 @@ export interface PluginConfig {
   wakeEnabled?: boolean
   wakeExternal?: boolean
   wakeScanSeconds?: number
+  wakeStateDir?: string
+  wakeMaxRuns?: number
+  wakeMaxFailures?: number
+  wakeTimeoutSeconds?: number
 }
 export interface JsonRpcRequest {
   jsonrpc?: '2.0'

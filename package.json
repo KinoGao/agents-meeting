@@ -1,12 +1,15 @@
 {
   "name": "@kinogao/agents-meeting",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "议事厅 · TypeScript 多 Agent 协作会议、DSH 插件和 MCP 服务",
   "type": "module",
   "license": "MIT",
   "author": "KinoGao",
-  "repository": { "type": "git", "url": "git+https://github.com/KinoGao/agents-meeting.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KinoGao/agents-meeting.git"
+  },
   "engines": {
     "node": ">=22.18.0"
   },

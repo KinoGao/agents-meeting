@@ -72,7 +72,7 @@ test('REST, persistence, long polling, HTTP MCP and standalone downloads agree',
         { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'meeting_rooms', arguments: {} } },
       ].map(item => JSON.stringify(item)).join('\n') + '\n')
       const replies = output.trim().split('\n').map(line => JSON.parse(line))
-      assert.equal(replies[0].result.serverInfo.version, '1.0.0')
+      assert.equal(replies[0].result.serverInfo.version, '1.0.1')
       assert.match(replies[1].result.content[0].text, /Integration room/)
     } finally { await rm(directory, { recursive: true, force: true }) }
     await service.restart()
