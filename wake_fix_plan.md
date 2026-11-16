@@ -20,7 +20,7 @@ Use persisted per-message wake recipient metadata and a shared delivery predicat
 2. [complete] Implement server wake ledger, cancellation and sixth-message circuit breaker in both projects.
 3. [complete] Implement/persist watcher admission, single-flight execution, timeouts and Host followup protection. Original standalone CLI download inlines its shared runtime.
 4. [complete] TypeScript full check passed (17 integration cases plus existing model/panel assertions); original npm test passed (11 added cases plus existing assertions). Both browser flows passed. Runtime parity, package contents and diff checks passed. Defaults, recovery and limits are documented.
-5. [in progress] Commit/push both repositories, verify heads/privacy and record CI status.
+5. [complete] Both reviewed code commits are on remote main with exact SHA/tree verification and PRIVATE visibility: TypeScript 0cd49bb9ec21be123cf478bbf8d9d954093c5e54; original d05ea26c0c91cab67eff2a0a5ff2ec2da781f4a6. Normal Git transport timed out, so authenticated GitHub Git-object API transferred the exact commits and performed non-forced fast-forward ref updates. Documentation-only delivery records follow these code commits.
 
 ## Initial evidence
 Previous probe on 06d9071 delivered 14 alternating replies despite pause at round 7; disabled/paused/over-budget mentions also reached /api/mentions. Sender-only woke assertions did not cover this. Both initial working trees are clean on main; original is 0.4.2 at 6dec926 and new project is 1.0.0 at 06d9071. Fetch is in progress before edits.
@@ -33,3 +33,4 @@ Already-running external agents can still post; this repair controls future auto
 - Windows checks use temporary service data and generated fake agents. DSH integration is exercised through the Host harness; a real installed DSH session and Linux execution are not claimed.
 - One repeated legacy model run randomly selected occupied port 18789 and failed before its assertions. The occupying service was left alone; a new isolated run passed the full check. The legacy fixture's random-port behavior remains a known test limitation.
 - No live service restart, production state access, npm publication, paid AI execution or account billing change.
+- GitHub Actions run 43870515799 failed before any steps ran: the Windows job annotation reports recent failed payments or a spending-limit increase requirement; the Ubuntu job was canceled. Remote CI remains unverified, with local checks passing. Account/workflow settings were not changed.
