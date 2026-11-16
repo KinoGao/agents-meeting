@@ -48,3 +48,6 @@ User supplied https://pachat.ai/ and seven authenticated UI screenshots. Reviewe
 
 ## Current UI refinement
 User requested a closer Pachat-style UI after the wake-safety delivery. See ui_refresh_plan.md for the current implementation and verification status.
+
+## Current reply trigger repair
+Human greetings were incorrectly suppressed by the wake prompt. The user also rejects OS startup registration. See reply_trigger_plan.md for source, runtime and verification scope.

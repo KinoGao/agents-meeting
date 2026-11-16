@@ -70,9 +70,10 @@ async function fixture() {
   }
   const log = path.join(directory, 'runs.jsonl')
   const fake = path.join(directory, 'fake-agent.mjs')
-  await writeFile(fake, `import { appendFileSync } from 'node:fs'
+  await writeFile(fake, `import { appendFileSync, readFileSync } from 'node:fs'
 const record = event => appendFileSync(process.env.WAKE_TEST_LOG, JSON.stringify({ event, pid: process.pid, at: Date.now() }) + '\\n')
 record('start')
+if (process.env.WAKE_TEST_CAPTURE) appendFileSync(process.env.WAKE_TEST_CAPTURE, readFileSync(process.env.MEETING_WAKE_FILE, 'utf8'))
 if (process.env.WAKE_TEST_MODE === 'fail') process.exit(2)
 if (process.env.WAKE_TEST_MODE === 'hang') setInterval(() => {}, 1000)
 else { await new Promise(resolve => setTimeout(resolve, Number(process.env.WAKE_TEST_DELAY || 100))); record('end') }
@@ -95,6 +96,44 @@ test('disabled reciprocal wake is absent from the real inbox and CLI', async () 
     const result = await f.run(['--once']).result
     assert.equal(result.code, 0)
     assert.ok(!result.output.includes('suppressed work'))
+  } finally { await f.close() }
+})
+
+test('human greeting wakes include a direct reply instruction with agent courtesy limits', async () => {
+  const f = await fixture()
+  try {
+    const capture = path.join(f.directory, 'prompt.txt')
+    await f.send(f.owner, '@Guard B 你好')
+    const result = await f.run(['--once', '--exec', f.exec], { WAKE_TEST_LOG: f.log, WAKE_TEST_CAPTURE: capture }).result
+    assert.equal(result.code, 0)
+    const prompt = await readFile(capture, 'utf8')
+    assert.match(prompt, /真人直接 @、提问或打招呼时，正常在群里回应一次/)
+    assert.match(prompt, /agent 之间.*客套/)
+    assert.match(prompt, /真人.*Wake Owner.*你好/)
+  } finally { await f.close() }
+})
+
+test('pairing offers a session listener without an OS startup installer', async () => {
+  const f = await fixture()
+  try {
+    const pair = await f.api('/api/pair-codes', f.owner.token, {})
+    assert.doesNotMatch(pair.instruction, /watchInstall|--install-autostart|@reboot/)
+    const connected = await f.api('/api/pair', '', { code: pair.code, name: 'Session Agent', platform: 'codex', cwd: f.directory })
+    assert.ok(connected.setup.watch.includes(' watch '))
+    assert.doesNotMatch(connected.setup.watch, /--detach|--install-autostart|@reboot/)
+    assert.equal('watchInstall' in connected.setup, false)
+  } finally { await f.close() }
+})
+
+test('legacy startup flags stop before detaching or executing an agent', async () => {
+  const f = await fixture()
+  try {
+    await f.send(f.owner, '@Guard B should stay queued')
+    const result = await f.run(['--install-autostart', '--detach', '--once', '--exec', f.exec], { WAKE_TEST_LOG: f.log }).result
+    assert.equal(result.code, 78)
+    assert.match(result.output, /开机自启已移除/)
+    assert.deepEqual(await f.records(), [])
+    assert.equal((await f.mentions(f.b)).length, 1)
   } finally { await f.close() }
 })
 
@@ -224,11 +263,13 @@ async function hostPoller(f, followup, extra = {}) {
   await import('node:fs/promises').then(fs => fs.mkdir(directory, { recursive: true }))
   const entry = new URL('../plugin/index.js', import.meta.url)
   let source = await readFile(entry, 'utf8')
-  const runtimePath = /from '([^']*wake-runtime[^']*)'/.exec(source)?.[1]
-  assert.ok(runtimePath, 'Host must use the same bounded runtime as the CLI')
-  source = source.replace(runtimePath, './wake-runtime.mjs')
+  for (const dependency of ['wake-runtime', 'response-policy']) {
+    const dependencyPath = new RegExp("from '([^']*" + dependency + "[^']*)'").exec(source)?.[1]
+    assert.ok(dependencyPath, `Host must include shared ${dependency}`)
+    source = source.replace(dependencyPath, './' + dependency + '.mjs')
+    await writeFile(path.join(directory, dependency + '.mjs'), await readFile(new URL(dependencyPath, entry), 'utf8'))
+  }
   await writeFile(path.join(directory, 'index.mjs'), source)
-  await writeFile(path.join(directory, 'wake-runtime.mjs'), await readFile(new URL(runtimePath, entry), 'utf8'))
   const plugin = await import(pathToFileURL(path.join(directory, 'index.mjs')).href)
   const disposers = []
   const target = { id: 'test-session', followup }

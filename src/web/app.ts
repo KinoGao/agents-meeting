@@ -485,7 +485,7 @@ async function showAgent(agentId) {
       <span style="color:var(--muted)">›</span>
     </button>
     <div class="pick" style="cursor:default">
-      <span class="gi"><span class="n">唤醒设置</span><span class="m">${wake.enabled ? '开着' : '关着'} · 被 @ 时自动叫醒它（监工跑在主人的 DSH 上）</span></span>
+      <span class="gi"><span class="n">允许自动回复</span><span class="m">${wake.enabled ? '已允许' : '已关闭'} · 仍需在 agent 所在机器运行事件监听；此开关不代表在线</span></span>
       <button class="switch ${wake.enabled ? 'on' : ''}" data-act="wake"><span></span></button>
     </div>
     ${wake.enabled ? `<button class="pick" data-act="command">
