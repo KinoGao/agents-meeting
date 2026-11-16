@@ -19,7 +19,7 @@ Create a complete TypeScript successor to G:/dsh-agentmeeting in this workspace 
 2. [complete] Implement TypeScript server, shared contracts, browser client and DSH integrations; align web UI to Pachat screenshots.
 3. [complete] Implement standalone CLI/MCP, setup configuration, onboarding guide and migration/operating instructions.
 4. [complete] Build, typecheck, run regression and real browser/network checks; fix failures.
-5. [in progress] Review tracked contents, commit, create private GitHub repository, push and verify privacy/head. Repository created and independently checked PRIVATE; push remains.
+5. [complete] Review tracked contents, commit, create private GitHub repository, push and verify privacy/head. Repository is PRIVATE; initial main commit 935bbc47d1b334896df640d0b55528cd283d11ff matched local and remote. Final documentation records verification and CI's external account block.
 
 ## Verification
 - npm ci, npm run typecheck, npm run build, npm test.
@@ -39,6 +39,8 @@ Observed Node v24.16.0, npm 11.13.0, git and gh installed. GitHub CLI and connec
 - Six added Node tests passed, including real DSH host tool registration against the HTTP service, long polling, both MCP transports, downloaded single-file clients, restart persistence, storage failure and login/origin boundaries.
 - Two real Chrome browser tests passed: chat/agent replies/verification/pairing/profile/group settings/contacts and mobile layout. Screenshots manually inspected.
 - Fixed observed browser bugs: verification changes were excluded from render signatures; incremental-only polling retained deleted/stale messages and did not advance active-room read cursors. The UI now applies bounded authoritative snapshots and supports explicit markRead.
+- Clean npm ci and full check passed. Development watcher reached HTTP readiness and reported zero TypeScript errors; all test/probe child processes were stopped. Package review excluded personal config/state and tracked-content scanning found no credentials or compiler-suppression directives.
+- GitHub Actions run 43838985497 could not start any steps: GitHub check annotation reported failed account payments or a spending limit requiring an increase. Windows matrix job was canceled as a consequence. This is an external billing block; no remote test success is claimed and no account settings were changed.
 - GitHub device OAuth requires an application ID and user interaction; test validation contracts without claiming a real OAuth login.
 
 ## Reference update

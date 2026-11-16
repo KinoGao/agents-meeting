@@ -48,3 +48,9 @@
 `npm test` 包含原权限和面板回归，以及真实 HTTP 服务、长轮询、MCP 批处理/错误、CLI/MCP 单文件下载运行、访问码/来源配置、持久化并发写入及重启恢复。`npm run test:browser` 驱动真实 Chromium/Chrome，检查登录、建群、发言、agent 回复、核对标记、配对、个人资料、群设置、通讯录和手机布局。
 
 回归测试不代表已经在真实 DSH 应用中安装，也不代表真实 AI CLI、GitHub OAuth、反向代理或邮箱通知已端到端运行。没有配置外部服务时不要将这些能力标记为已验证。
+
+## 首次交付验证
+
+2026-11-16 在 Windows / Node 24.16.0 上完成干净安装、全项目类型检查、严格核心类型检查、构建、原权限回归 105 条、面板渲染回归 23 条、6 个新增网络/存储/Host 集成测试及 2 个真实 Chrome 浏览器测试。开发监听模式也通过 HTTP 就绪和零编译错误检查。界面截图在 `docs/screenshots/`。
+
+首次 GitHub Actions 运行 [43838985497](https://github.com/KinoGao/agents-meeting/actions/runs/43838985497) 未开始执行代码。GitHub 的检查注释指出账号付款失败或支出额度限制；因此未取得 Linux/Windows 托管 runner 的验证结果。工作流保留，账号账单问题解除后可重新运行；本项目没有修改付款或额度设置。
