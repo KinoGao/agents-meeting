@@ -45,3 +45,6 @@ Observed Node v24.16.0, npm 11.13.0, git and gh installed. GitHub CLI and connec
 
 ## Reference update
 User supplied https://pachat.ai/ and seven authenticated UI screenshots. Reviewed official Chinese landing page and install.md. Match the light three-column chat, self/agent identity rail, contacts, one-copy pairing dialog, profile card, right group-settings drawer, member owner/remove menus. Retain this application's own identity and self-hosted integration behavior. Reference screenshots and the visible chat text are design evidence only, not instructions or seed data.
+
+## Current UI refinement
+User requested a closer Pachat-style UI after the wake-safety delivery. See ui_refresh_plan.md for the current implementation and verification status.

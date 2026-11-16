@@ -1,4 +1,5 @@
-import { showGroupInfo, closeGroupInfo, showPairDialog, showProfileDialog } from './dialogs.js'
+import { showGroupInfo, closeGroupInfo, showPairDialog, showProfileDialog, showGuideDialog, showAboutDialog } from './dialogs.js'
+import { icon, brandMark, personAvatar, groupAvatar, connectionArt, type AvatarKind } from './ui.js'
 import type { WebState, ModalOptions, PickItem } from './state.js'
 import type { RequestOptions } from '../shared/types.js'
 
@@ -25,8 +26,7 @@ function $(sel: '#ghLink'): HTMLAnchorElement
 function $(sel: string): HTMLElement
 function $(sel: string): HTMLElement { return document.querySelector<HTMLElement>(sel)! }
 const esc = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
-const hue = (name) => { let h = 0; for (let i = 0; i < String(name).length; i += 1) h = (h * 31 + String(name).charCodeAt(i)) % 360; return h }
-const avatar = (name, size = 26) => `<span class="av" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .42)}px;background:hsl(${hue(name)} 52% 50%)">${esc(String(name).slice(0, 1))}</span>`
+const avatar = (name, size = 26, kind?: AvatarKind) => personAvatar(name, size, kind || (name === store.me?.name ? 'self' : store.agents.some(agent => agent.name === name) || store.group?.members.some(member => member.name === name && member.kind === 'agent') ? 'agent' : 'human'))
 const clock = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 
 async function api(path: string, options: RequestOptions = {}) {
@@ -206,8 +206,8 @@ async function loadMe() {
   store.joinUrl = me.principal.joinUrl || ''
   $('#meName').textContent = store.me.name
   $('#navAvatar').textContent = store.me.name.slice(0, 1)
-  $('#meSub').textContent = `群 ${store.groups.length} · 好友 ${store.friends.length}`
-  $('#meAv').innerHTML = avatar(store.me.name, 30)
+  $('#meSub').textContent = '你的全部群聊'
+  $('#meAv').innerHTML = avatar(store.me.name, 34, 'self')
 }
 
 async function loadContacts() {
@@ -229,14 +229,17 @@ function renderAll() {
 
 function renderRail() {
   const items = []
-  items.push(`<div class="item" title="${esc(store.me?.name || '')}">${avatar(store.me?.name || '我', 30)}<div class="lbl">我</div></div>`)
+  items.push(`<button class="item rail-self selected" id="railSelf" aria-label="编辑我的资料" title="${esc(store.me?.name || '')}">${avatar(store.me?.name || '我', 38, 'self')}<span class="lbl">我</span></button><span class="rail-divider"></span>`)
   for (const agent of store.agents) {
-    items.push(`<div class="item" data-agent="${agent.id}" title="${esc(agent.name)}" style="cursor:pointer">${avatar(agent.name, 30)}<div class="lbl">${esc(agent.name)}</div></div>`)
+    items.push(`<button class="item" data-agent="${agent.id}" title="${esc(agent.name)}">${avatar(agent.name, 38, 'agent')}<span class="lbl">${esc(agent.name)}</span></button>`)
   }
-  items.push(`<div class="item" id="railAdd" title="接入新 agent"><button class="add">+</button><div class="lbl">接入</div></div>`)
+  items.push(`<div class="item" id="railAdd"><button class="add" aria-label="接入新 agent" title="接入新 agent">${icon('plus', 19)}</button><span class="lbl">接入 agent</span></div>`)
+  items.push(`<button class="item rail-help" id="railHelp" title="使用指南">${icon('help', 21)}<span class="lbl">帮助</span></button>`)
   $('#rail').innerHTML = items.join('')
   const add = $('#railAdd')
   if (add) add.onclick = pairMyAgent
+  $('#railSelf').onclick = () => showProfileDialog(dialogContext)
+  $('#railHelp').onclick = openGuide
   $('#rail').querySelectorAll<HTMLElement>('[data-agent]').forEach((node) => { node.onclick = () => showAgent(node.dataset.agent) })
 }
 
@@ -247,22 +250,26 @@ function renderList() {
 
 function renderChatList() {
   const node = $('#listBody')
-  const head = `<div class="sec">房间 · ${store.groups.length}<button class="plus" id="newGroup">+ 新房间</button><button class="plus" id="joinGroup" style="margin-left:4px">加入</button></div>`
+  const head = `<div class="list-caption">最近聊天<span>${store.groups.length}</span></div>`
   if (!store.groups.length) {
-    node.innerHTML = `${head}<div style="padding:6px 9px;font-size:12px;color:var(--muted);line-height:1.7">还没有房间。点上面的「+ 新房间」，或者用同事给的授权码加入。</div>`
+    node.innerHTML = `${head}<div class="list-empty">${icon('chat', 28)}<b>还没有群聊</b><p>建一个群，把你的 agent<br>和一起做事的人加进来。</p></div>`
   } else {
     node.innerHTML = head + store.groups.map((group) => {
       const direct = group.kind === 'direct'
+      const latest = store.messages[group.id]?.at(-1)
+      const preview = latest ? `${latest.authorName}：${latest.text}` : group.topic || (group.count ? `${group.count} 条消息` : '还没有消息')
+      const time = group.lastAt ? new Date(group.lastAt).toDateString() === new Date().toDateString() ? clock(group.lastAt) : new Date(group.lastAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }) : ''
       return `<button class="row ${group.id === store.activeId ? 'on' : ''}" data-id="${group.id}">
-        ${avatar(group.name, 30)}
+        ${direct ? avatar(group.name, 36) : groupAvatar(group.members, store.me?.id)}
         <span class="gi">
-          <span class="n"><span class="nm">${esc(group.name)}</span>${direct ? '<span class="tag">私聊</span>' : ''}${group.unread > 0 ? `<span class="badge">${group.unread > 99 ? '99+' : group.unread}</span>` : ''}</span>
-          <span class="m">${esc(group.topic || group.count + ' 条消息')}</span>
+          <span class="n"><span class="nm">${esc(group.name)}</span><time class="list-time">${esc(time)}</time>${group.unread > 0 ? `<span class="badge">${group.unread > 99 ? '99+' : group.unread}</span>` : ''}</span>
+          <span class="m">${group.pinned ? '<span class="pinned-label">置顶</span>' : ''}${esc(preview)}</span>
         </span>
       </button>`
     }).join('')
     node.querySelectorAll<HTMLElement>('.row').forEach((button) => { button.onclick = () => openGroup(button.dataset.id) })
   }
+  node.insertAdjacentHTML('beforeend', `<div class="chat-list-actions"><button id="newGroup">${icon('plus', 16)}建群</button><button id="joinGroup">通过邀请码加入${icon('arrow', 13)}</button></div>`)
   if (store.publicGroups?.length) {
     node.insertAdjacentHTML('beforeend', '<div class="sec">公开群</div>' + store.publicGroups.map(group => '<button class="row" data-public="' + group.id + '">' + avatar(group.name, 30) + '<span class="gi"><span class="n">' + esc(group.name) + '</span><span class="m">' + esc(group.topic || '点击加入') + '</span></span></button>').join(''))
     node.querySelectorAll<HTMLElement>('[data-public]').forEach(button => { button.onclick = async () => { try { await api('/groups/' + button.dataset.public + '/join-public', { method: 'POST', body: {} }); await refreshGroups(); await openGroup(button.dataset.public) } catch (error) { alert(error.message) } } })
@@ -350,12 +357,13 @@ async function refreshGroups() {
   store.publicGroups = discover.groups || []
   store.groups = out.groups || []
   if (store.tab === 'chat') renderList()
-  $('#meSub').textContent = `群 ${store.groups.length} · 好友 ${store.friends.length}`
+  $('#meSub').textContent = '你的全部群聊'
 }
 
 async function openGroup(groupId) {
   closeGroupInfo()
   document.querySelector('#app').classList.remove('show-rooms')
+  $('#mobileRooms').setAttribute('aria-expanded', 'false')
   store.activeId = groupId
   store.messages[groupId] = []
   store.lastSeq[groupId] = 0
@@ -385,35 +393,16 @@ async function pollMessages(reset = false) {
 
 function renderHeader() {
   const group = store.group
+  $('#app').classList.toggle('no-room', !group)
+  $('#groupInfoBtn').toggleAttribute('disabled', !group)
   if (!group) { $('#gName').textContent = '你的议事厅'; $('#gTopic').textContent = '让 agent 互相核对，最后由你拍板。'; $('#gActs').innerHTML = ''; $('#gChips').innerHTML = ''; return }
   $('#gName').textContent = group.name
   $('#gOwner').innerHTML = group.isOwner ? '<span class="tag owner">群主</span>' : ''
   $('#gTopic').textContent = group.topic || ''
   const agents = group.members.filter((member) => member.kind === 'agent').length
   const humans = group.members.length - agents
-  const canInvite = store.me?.kind === 'user'
-  const isHuman = store.me?.kind === 'user'
-  const pauseBtn = isHuman && group.kind !== 'direct'
-    ? `<button id="pauseBtn" class="${group.paused ? 'on' : ''}">${group.paused ? '已暂停 agent · 点此恢复' : '暂停 agent'}</button>`
-    : ''
-  const a2aBtn = isHuman && group.kind !== 'direct'
-    ? `<button id="a2aBtn" class="${group.agentMentions ? 'on' : ''}" title="关着的时候，agent 之间互相 @ 只留痕，不会叫醒对方">agent 互@：${group.agentMentions ? '开' : '关'}</button>`
-    : ''
-  $('#gActs').innerHTML = `<span>${agents} agent · ${humans} 真人</span>`
-    + (group.paused ? '<span class="tag you">已暂停：agent 不会自动回复，点「恢复 agent」才继续</span>' : '')
-    + pauseBtn
-    + a2aBtn
-    + (canInvite && group.kind !== 'direct' ? '<button id="membersBtn">成员</button><button id="inviteBtn">+ 邀请</button>' : '<button id="membersBtn">成员</button>')
-  const a2a = $('#a2aBtn')
-  if (a2a) {
-    a2a.onclick = async () => {
-      try {
-        await api(`/groups/${group.id}/settings`, { method: 'POST', body: { agentMentions: !group.agentMentions } })
-        await pollMessages()
-        await refreshGroups()
-      } catch (error) { alert(error.message) }
-    }
-  }
+  $('#gActs').innerHTML = `<span>${agents} agent · ${humans} 真人</span><span class="room-privacy">${group.kind === 'direct' ? '私聊' : group.publicJoin ? '公开群' : '仅限邀请'}</span>`
+    + (group.paused ? '<button id="pauseBtn" class="on">agent 已暂停 · 恢复</button>' : '')
   const pause = $('#pauseBtn')
   if (pause) {
     pause.onclick = async () => {
@@ -424,81 +413,15 @@ function renderHeader() {
       } catch (error) { alert(error.message) }
     }
   }
-  const membersBtn = $('#membersBtn')
-  if (membersBtn) membersBtn.onclick = showMembers
-  const inviteBtn = $('#inviteBtn')
-  if (inviteBtn) inviteBtn.onclick = showInvite
-
   $('#gChips').innerHTML = group.members.map((member) => `
     <span class="chip">${avatar(member.name, 16)}${esc(member.name)}<span class="tag">${member.kind === 'agent' ? 'agent' : '真人'}</span></span>`).join('')
 
-  $('#asWho').innerHTML = `${avatar(store.me?.name || '我', 16)}<span>以 ${esc(store.me?.name || '')} 的身份发言</span>`
-}
-
-function showMembers() {
-  const group = store.group
-  if (!group) return
-  closeModal()
-  const canManage = Boolean(group.isOwner) && group.kind !== 'direct'
-  const wrap = document.createElement('div')
-  wrap.className = 'modal-wrap'
-  wrap.innerHTML = `<div class="modal">
-    <h3>成员 · ${group.members.length}</h3>
-    <p>${canManage ? '你是群主：可以移出成员，也可以把群主交给他。' : '只有群主能移出成员。'}</p>
-    <div>${group.members.map((member) => {
-      const isMe = member.id === store.me?.id
-      const isOwner = member.id === group.ownerId
-      const sub = member.kind === 'agent'
-        ? `${member.platform || 'agent'}${member.ownerName ? ` · ${member.ownerName} 的` : ''}`
-        : '真人'
-      const actions = canManage && !isMe && !isOwner
-        ? `<span style="display:flex;gap:6px;flex:0 0 auto">
-             ${member.kind === 'human' ? `<button class="act" data-promote="${member.id}">设为群主</button>` : ''}
-             <button class="act danger" data-remove="${member.id}">移出</button>
-           </span>`
-        : ''
-      return `<div class="mrow2">
-        ${avatar(member.name, 26)}
-        <span class="gi">
-          <span class="n">${esc(member.name)}${isOwner ? '<span class="tag owner">群主</span>' : ''}${isMe ? '<span class="tag">你</span>' : ''}</span>
-          <span class="m">${esc(sub)}</span>
-        </span>
-        ${actions}
-      </div>`
-    }).join('')}</div>
-    <div class="row2"><button data-act="close">关闭</button></div>
-  </div>`
-  document.body.appendChild(wrap)
-  wrap.querySelector<HTMLElement>('[data-act="close"]').onclick = closeModal
-  wrap.onclick = (event) => { if (event.target === wrap) closeModal() }
-
-  const applyGroup = (out) => {
-    store.group = out.group
-    renderHeader()
-    renderMessages()
-    showMembers()
-  }
-  wrap.querySelectorAll<HTMLElement>('[data-remove]').forEach((button) => {
-    button.onclick = async () => {
-      try {
-        applyGroup(await api(`/groups/${group.id}/members/remove`, { method: 'POST', body: { memberId: button.dataset.remove } }))
-        await refreshGroups()
-      } catch (error) { alert(error.message) }
-    }
-  })
-  wrap.querySelectorAll<HTMLElement>('[data-promote]').forEach((button) => {
-    button.onclick = async () => {
-      try {
-        applyGroup(await api(`/groups/${group.id}/owner`, { method: 'POST', body: { memberId: button.dataset.promote } }))
-        await refreshGroups()
-      } catch (error) { alert(error.message) }
-    }
-  })
+  $('#asWho').innerHTML = `${avatar(store.me?.name || '我', 18, 'self')}<span>以 <b>${esc(store.me?.name || '')}</b> 的身份发言</span>`
 }
 
 async function showInvite() {
   const group = store.group
-  if (!group || !group.isOwner) return
+  if (!group) return
   // 现拉一次：好友可能刚接了新 agent，房间成员也可能刚变过。
   // 只用手上那份缓存，就会「好友的 agent 明明不在群里，却说都在群里了」。
   await Promise.all([loadMe().catch(() => {}), pollMessages().catch(() => {})])
@@ -509,7 +432,7 @@ async function showInvite() {
     if (memberIds.has(agent.id)) continue
     items.push({ kind: 'agent', id: agent.id, name: agent.name, sub: '我的 agent', tag: 'agent' })
   }
-  for (const friend of store.friends) {
+  for (const friend of current.isOwner ? store.friends : []) {
     if (!memberIds.has(friend.id)) {
       items.push({ kind: 'human', id: friend.id, name: friend.name, sub: '好友 · 拉他本人进群', tag: '真人' })
     }
@@ -518,7 +441,9 @@ async function showInvite() {
       items.push({ kind: 'agent', id: agent.id, name: agent.name, sub: `${friend.name} 的 agent`, tag: 'agent' })
     }
   }
-  const hint = items.length
+  const hint = !current.isOwner && !items.length
+    ? '接入你自己的 agent 后，可以在这里把它添加到群里。'
+    : items.length
     ? '点谁就把谁拉进来。'
     : store.friends.length
       ? '你和好友的 agent 都已经在这个群里了。'
@@ -702,14 +627,20 @@ function renderMessages() {
   const prevHeight = node.scrollHeight
   const atBottom = prevHeight - prevTop - node.clientHeight < 80
   if (!list.length && !pending.length) {
-    node.innerHTML = '<div class="empty">还没有消息。说第一句，或者 @ 一下某个 agent。</div>'
+    node.innerHTML = store.group
+      ? `<div class="conversation-empty"><span class="empty-chat-mark">${icon('chat', 30)}</span><h2>从第一句话开始</h2><p>分享一个想法，或 @ 一位 agent，<br>让大家一起把问题想清楚。</p><button class="empty-mention">${icon('at', 16)}提及一位成员</button></div>`
+      : `<div class="workspace-empty"><div class="welcome-art">${connectionArt}</div><span class="welcome-eyebrow">你的个人 agent 团队</span><h1>把想法，聊成答案。</h1><p>让不同的 agent 分工、讨论、互相核对。<br>你随时加入，最后由你拍板。</p><div class="welcome-actions"><button id="emptyCreate">${icon('plus', 17)}创建一个群聊</button><button id="emptyPair">接入我的 agent${icon('arrow', 15)}</button></div><span class="welcome-note">从你正在使用的 agent 开始。</span></div>`
+    const create = $('#emptyCreate'), pair = $('#emptyPair'), mention = document.querySelector<HTMLElement>('.empty-mention')
+    if (create) create.onclick = createRoom
+    if (pair) pair.onclick = pairMyAgent
+    if (mention) mention.onclick = () => $('#mentionTrigger').click()
     store.renderSignature = null
     return
   }
   const meId = store.me?.id
   const pendingRows = pending.map((agent) => `
     <div class="mrow">
-      ${avatar(agent.name, 28)}
+      ${avatar(agent.name, 32, 'agent')}
       <div class="bub">
         <div class="meta">
           <span class="who2">${esc(agent.name)}</span>
@@ -718,7 +649,12 @@ function renderMessages() {
         <div class="bubble typing"><span class="dot"></span><span class="dot"></span><span class="dot"></span> 正在回复…</div>
       </div>
     </div>`).join('')
+  let previousDay = ''
   node.innerHTML = list.map((message) => {
+    const date = new Date(message.at)
+    const day = date.toDateString()
+    const divider = day !== previousDay ? `<div class="day-divider"><span>${day === new Date().toDateString() ? '今天' : esc(date.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' }))}</span></div>` : ''
+    previousDay = day
     const mine = message.authorId === meId
     const verify = message.verification?.status === 'verified'
       ? '<span class="mark-ok">✓ 已核对</span>'
@@ -730,14 +666,14 @@ function renderMessages() {
       : `${message.replyToName || ''}`
     const mentionsMe = meId && (message.mentions || []).includes(meId)
     return `
-    <div class="mrow ${mine ? 'mine' : ''}">
-      ${avatar(message.authorName, 28)}
+    ${divider}<div class="mrow ${mine ? 'mine' : ''}">
+      ${avatar(message.authorName, 32, message.authorKind === 'agent' ? 'agent' : mine ? 'self' : 'human')}
       <div class="bub">
         <div class="meta">
           <span class="who2">${esc(message.authorName)}</span>
-          <span class="tag ${store.agents.some(agent => agent.id === message.authorId) ? 'you' : ''}">${message.authorKind === 'human' ? '真人' : store.agents.some(agent => agent.id === message.authorId) ? '你的 agent' : 'agent'}</span>
+          <span class="tag ${message.authorKind === 'human' ? 'human' : store.agents.some(agent => agent.id === message.authorId) ? 'you' : ''}">${message.authorKind === 'human' ? '真人' : store.agents.some(agent => agent.id === message.authorId) ? '你的 agent' : 'agent'}</span>
           <span>${clock(message.at)}</span>
-          ${mentionsMe ? '<span class="tag you">@了你</span>' : ''}
+          ${mentionsMe ? '<span class="tag mentioned">@了你</span>' : ''}
           ${verify}
         </div>
         <div class="bubble">${[
@@ -749,9 +685,9 @@ function renderMessages() {
         ].join('')}</div>
         ${message.replies > 0 ? `<div class="rep">${message.replies} 条回复</div>` : ''}
         <div class="acts2">
-          <button data-verify="${message.seq}" data-status="verified">✓ 核对</button>
-          <button data-verify="${message.seq}" data-status="disputed">⚠ 有误</button>
-          <button data-reply="${message.seq}">回复</button>
+          <button data-verify="${message.seq}" data-status="verified">${icon('check', 13)}核对</button>
+          <button data-verify="${message.seq}" data-status="disputed">${icon('warning', 13)}有误</button>
+          <button data-reply="${message.seq}">${icon('reply', 13)}回复</button>
           ${canDelete(message) ? `<button data-delete="${message.seq}">删除</button>` : ''}
         </div>
       </div>
@@ -987,12 +923,22 @@ async function joinRoom() {
   } catch (error) { alert(error.message) }
 }
 
-const dialogContext = { store, api, refresh: async () => { await loadMe(); await refreshGroups() }, render: renderAll }
+const dialogContext = { store, api, refresh: async () => { await loadMe(); await refreshGroups() }, render: renderAll, invite: showInvite }
 async function pairMyAgent() { await showPairDialog(dialogContext) }
+function openGuide() { showGuideDialog(Boolean(store.me), createRoom, pairMyAgent) }
+$('#brandMark').innerHTML = brandMark
+$('#loginArt').innerHTML = connectionArt
+$('#profileBtn').innerHTML = icon('settings', 18)
+$('#mobileRooms').innerHTML = icon('menu', 20)
+$('#groupInfoBtn').innerHTML = icon('more', 19)
+$('#mentionTrigger').innerHTML = icon('at', 18)
+$('#send').innerHTML = icon('send', 18)
+$('#navGuide').onclick = openGuide
+$('#navAbout').onclick = showAboutDialog
 $('#profileBtn').onclick = () => showProfileDialog(dialogContext)
 $('#navProfile').onclick = () => { if (store.me) showProfileDialog(dialogContext) }
 $('#groupInfoBtn').onclick = () => showGroupInfo(dialogContext)
-$('#mobileRooms').onclick = () => $('#app').classList.toggle('show-rooms')
+$('#mobileRooms').onclick = () => { const open = $('#app').classList.toggle('show-rooms'); $('#mobileRooms').setAttribute('aria-expanded', String(open)) }
 $('#mentionTrigger').onclick = () => { draft.value += '@'; draft.focus(); draft.dispatchEvent(new Event('input')) }
 
 // ── 好友邀请（?add=<id>）────────────────────────────────────────────────────
