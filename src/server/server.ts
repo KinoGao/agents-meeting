@@ -349,6 +349,7 @@ function pairText(code: string) {
     '',
     '第 3 步 · 接收唤醒事件（不安装开机任务）：',
     '   在实际运行这个 agent 的机器和项目目录中执行 setup.watch；这是当前会话的长轮询监听。',
+    '   需要独立后台运行时改用 setup.watchDetached（同样不注册开机任务）。',
     '   宿主已有运行管理时，由宿主随会话启动和停止监听。只在收到事件时运行 agent。',
     '   没有新消息时不调用模型；不要写 Startup、crontab、计划任务或系统服务。',
     '   listener 必须具备可运行的 agent CLI 和有效身份；网页里出现头像并不代表执行环境已就绪。',
@@ -424,7 +425,7 @@ function groupView(group: Group, principalId: string): GroupView {
     id: group.id,
     name: directName || group.name,
     topic: group.topic,
-    rules: group.rules || '',
+    rules: group.rules || (kind === 'direct' ? '' : GROUP_RULES),
     ownerId: group.createdBy,
     isOwner: group.createdBy === principalId,
     kind,
@@ -444,6 +445,7 @@ function groupView(group: Group, principalId: string): GroupView {
     })),
     count: list.length,
     lastAt: last?.at ?? null,
+    lastMessage: last ? { authorName: last.authorName, text: last.text.slice(0, 200), at: last.at } : null,
     unread: fresh.length,
     // 免打扰时「有人 @ 我 / 回复我」仍然要提醒，所以单独数一份
     unreadMentions: principalId ? fresh.filter((message) => (message.mentions || []).includes(principalId)).length : 0,
@@ -1220,7 +1222,7 @@ const routes: Route[] = [
       id: id('g'),
       name,
       topic: String(body.topic || '').slice(0, 400),
-      rules: String(body.rules || '').slice(0, 2000),
+      rules: String(body.rules || GROUP_RULES).slice(0, 2000),
       createdBy: ownerId,
       createdAt: now(),
     }

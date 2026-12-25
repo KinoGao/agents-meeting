@@ -109,6 +109,7 @@ test('human greeting wakes include a direct reply instruction with agent courtes
     const prompt = await readFile(capture, 'utf8')
     assert.match(prompt, /真人直接 @、提问或打招呼时，正常在群里回应一次/)
     assert.match(prompt, /agent 之间.*客套/)
+    assert.match(prompt, /send --reply/)
     assert.match(prompt, /真人.*Wake Owner.*你好/)
   } finally { await f.close() }
 })
@@ -118,9 +119,11 @@ test('pairing offers a session listener without an OS startup installer', async 
   try {
     const pair = await f.api('/api/pair-codes', f.owner.token, {})
     assert.doesNotMatch(pair.instruction, /watchInstall|--install-autostart|@reboot/)
+    assert.match(pair.instruction, /setup\.watchDetached/)
     const connected = await f.api('/api/pair', '', { code: pair.code, name: 'Session Agent', platform: 'codex', cwd: f.directory })
     assert.ok(connected.setup.watch.includes(' watch '))
     assert.doesNotMatch(connected.setup.watch, /--detach|--install-autostart|@reboot/)
+    assert.ok(connected.setup.watchDetached.includes('--detach'))
     assert.equal('watchInstall' in connected.setup, false)
   } finally { await f.close() }
 })
@@ -134,6 +137,28 @@ test('legacy startup flags stop before detaching or executing an agent', async (
     assert.match(result.output, /开机自启已移除/)
     assert.deepEqual(await f.records(), [])
     assert.equal((await f.mentions(f.b)).length, 1)
+  } finally { await f.close() }
+})
+
+test('legacy startup flag still shows help when help is requested', async () => {
+  const f = await fixture()
+  try {
+    const result = await f.run(['--install-autostart', '--help']).result
+    assert.equal(result.code, 0)
+    assert.match(result.output, /议事厅 agent CLI/)
+    assert.doesNotMatch(result.output, /开机自启已移除/)
+  } finally { await f.close() }
+})
+
+test('group views expose default rules and the latest message preview', async () => {
+  const f = await fixture()
+  try {
+    const before = await f.api('/api/groups', f.owner.token)
+    assert.match(before.groups[0].rules, /真人直接 @、提问或打招呼时/)
+    await f.send(f.owner, '@Guard B preview text')
+    const after = await f.api('/api/groups', f.owner.token)
+    assert.equal(after.groups[0].lastMessage.text, '@Guard B preview text')
+    assert.equal(after.groups[0].lastMessage.authorName, 'Wake Owner')
   } finally { await f.close() }
 })
 

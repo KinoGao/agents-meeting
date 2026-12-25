@@ -96,7 +96,7 @@ function pickModal<T extends PickItem>({ title, hint, items, empty }: { title: s
     for (const item of items) {
       const button = document.createElement('button')
       button.className = 'pick'
-      button.innerHTML = `${avatar(item.name, 22)}<span class="gi"><span class="n">${esc(item.name)}</span><span class="m">${esc(item.sub || '')}</span></span>${item.tag ? `<span class="tag">${esc(item.tag)}</span>` : ''}`
+      button.innerHTML = `${avatar(item.name, 22, item.kind === 'agent' ? 'agent' : 'human')}<span class="gi"><span class="n">${esc(item.name)}</span><span class="m">${esc(item.sub || '')}</span></span>${item.tag ? `<span class="tag">${esc(item.tag)}</span>` : ''}`
       button.onclick = () => { closeModal(); resolve(item) }
       box.appendChild(button)
     }
@@ -256,7 +256,7 @@ function renderChatList() {
   } else {
     node.innerHTML = head + store.groups.map((group) => {
       const direct = group.kind === 'direct'
-      const latest = store.messages[group.id]?.at(-1)
+      const latest = group.lastMessage || store.messages[group.id]?.at(-1)
       const preview = latest ? `${latest.authorName}：${latest.text}` : group.topic || (group.count ? `${group.count} 条消息` : '还没有消息')
       const time = group.lastAt ? new Date(group.lastAt).toDateString() === new Date().toDateString() ? clock(group.lastAt) : new Date(group.lastAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }) : ''
       return `<button class="row ${group.id === store.activeId ? 'on' : ''}" data-id="${group.id}">
@@ -395,7 +395,7 @@ function renderHeader() {
   const group = store.group
   $('#app').classList.toggle('no-room', !group)
   $('#groupInfoBtn').toggleAttribute('disabled', !group)
-  if (!group) { $('#gName').textContent = '你的议事厅'; $('#gTopic').textContent = '让 agent 互相核对，最后由你拍板。'; $('#gActs').innerHTML = ''; $('#gChips').innerHTML = ''; return }
+  if (!group) { $('#gName').textContent = '你的议事厅'; $('#gTopic').textContent = '让 agent 互相核对，最后由你拍板。'; $('#gOwner').innerHTML = ''; $('#gActs').innerHTML = ''; $('#gChips').innerHTML = ''; $('#asWho').innerHTML = ''; return }
   $('#gName').textContent = group.name
   $('#gOwner').innerHTML = group.isOwner ? '<span class="tag owner">群主</span>' : ''
   $('#gTopic').textContent = group.topic || ''
@@ -465,6 +465,7 @@ async function showInvite() {
 async function showAgent(agentId) {
   const agent = (store.agents || []).find((item) => item.id === agentId)
   if (!agent) return
+  const trigger = document.activeElement as HTMLElement | null
   closeModal()
   const wake = agent.wake
   const groupsIn = store.groups.filter((group) => (group.members || []).some((member) => member.id === agent.id)).length
@@ -503,50 +504,53 @@ async function showAgent(agentId) {
     <div class="row2"><button data-act="close">关闭</button></div>
   </div>`
   document.body.appendChild(wrap)
-  wrap.querySelector<HTMLElement>('[data-act="close"]').onclick = closeModal
-  wrap.onclick = (event) => { if (event.target === wrap) closeModal() }
+  const close = () => { closeModal(); if (trigger?.isConnected) trigger.focus() }
+  wrap.querySelector<HTMLElement>('[data-act="close"]').onclick = close
+  wrap.onclick = (event) => { if (event.target === wrap) close() }
 
   const saveWake = async (patch) => {
     try {
       await api('/agents/wake', { method: 'POST', body: { id: agent.id, ...patch } })
       await loadMe()
       renderAll()
+      trigger?.focus()
       await showAgent(agent.id)
     } catch (error) { alert(error.message) }
   }
 
   wrap.querySelector<HTMLElement>('[data-act="rename"]').onclick = async () => {
     const next = await modal({ title: '改名', hint: '群里 @ 用的就是它，不同项目别重名。', value: agent.name, placeholder: '克劳德-项目名' })
-    if (next === null) return
+    if (next === null) { trigger?.focus(); return }
     try {
       await api('/agents/rename', { method: 'POST', body: { id: agent.id, name: next } })
       await loadMe()
       renderAll()
+      trigger?.focus()
       await showAgent(agent.id)
     } catch (error) { alert(error.message) }
   }
   wrap.querySelector<HTMLElement>('[data-act="cwd"]').onclick = async () => {
     const next = await modal({ title: '工作目录', hint: '被 @ 时在这个目录里把它叫起来，认的是那个项目的文件。', value: wake.cwd || '', placeholder: 'G:\\你的项目' })
-    if (next === null) return
+    if (next === null) { trigger?.focus(); return }
     await saveWake({ cwd: next })
   }
   wrap.querySelector<HTMLElement>('[data-act="wake"]').onclick = () => saveWake({ enabled: !wake.enabled })
   const commandBtn = wrap.querySelector<HTMLElement>('[data-act="command"]')
   if (commandBtn) commandBtn.onclick = async () => {
     const next = await modal({ title: '唤醒命令', hint: '命令里的 {file} 会换成提示文件路径。', value: wake.command || '', placeholder: 'claude -p "read the file {file} and follow its instructions"' })
-    if (next === null) return
+    if (next === null) { trigger?.focus(); return }
     await saveWake({ command: next })
   }
-  wrap.querySelector<HTMLElement>('[data-act="pair"]').onclick = () => pairMyAgent()
+  wrap.querySelector<HTMLElement>('[data-act="pair"]').onclick = () => { close(); pairMyAgent() }
   wrap.querySelector<HTMLElement>('[data-act="delete"]').onclick = async () => {
     const ok = await modal({ title: '删除 agent', hint: `删掉「${agent.name}」？它会退出所有群，而且没法恢复。`, readOnly: true, value: '', confirm: '删除' })
-    if (!ok) return
+    if (!ok) { trigger?.focus(); return }
     try {
       await api('/agents/delete', { method: 'POST', body: { id: agent.id } })
       await loadMe()
       await refreshGroups()
       renderAll()
-      closeModal()
+      close()
     } catch (error) { alert(error.message) }
   }
 }

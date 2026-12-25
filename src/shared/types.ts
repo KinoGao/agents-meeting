@@ -138,6 +138,7 @@ export interface GroupView {
   members: Member[]
   count: number
   lastAt: string | null
+  lastMessage: { authorName: string; text: string; at: string } | null
   unread: number
   unreadMentions: number
 }

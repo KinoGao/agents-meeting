@@ -90,6 +90,12 @@ test('onboarding actions, dialog focus and the reference layout work across view
   await expect(page.getByRole('dialog', { name: '关于议事厅' })).toContainText('不同的 agent，同一个群聊。')
   await page.keyboard.press('Escape')
 
+  await page.getByRole('button', { name: '打开群信息', exact: true }).click()
+  await page.locator('#draft').focus()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.group-drawer')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '打开群信息', exact: true })).toBeFocused()
+
   for (const width of [1024, 768, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     await page.getByRole('button', { name: '打开群信息', exact: true }).click()
@@ -109,6 +115,11 @@ test('onboarding actions, dialog focus and the reference layout work across view
   await page.screenshot({ path: '.work/ui-chat-mobile.png', fullPage: true, animations: 'disabled' })
   const friendHeaders = { authorization: `Bearer ${friend.token}` }
   const friendAgent = (await (await request.post('/api/agents', { headers: friendHeaders, data: { name: '小林的审阅助手', platform: 'other' } })).json()).agent
+  await page.getByRole('button', { name: '打开群信息', exact: true }).click()
+  await page.getByRole('button', { name: '添加成员', exact: true }).click()
+  await expect(page.locator('.pick').filter({ hasText: '小林的审阅助手' }).locator('.av-agent')).toHaveCount(1)
+  await page.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.keyboard.press('Escape')
   await page.evaluate(({ token, name }) => { localStorage.setItem('mt_token', token); localStorage.setItem('mt_name', name) }, { token: friend.token, name: '小林' })
   await page.reload()
   await page.getByRole('button', { name: '打开群信息', exact: true }).click()

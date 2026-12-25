@@ -21,7 +21,7 @@ function dialog(title: string, body: string, className = ''): HTMLDivElement {
   find(wrap, '.modal-close').onclick = close
   wrap.onclick = event => { if (event.target === wrap) close() }
   wrap.onkeydown = event => {
-    if (event.key === 'Escape') close()
+    if (event.key === 'Escape') { event.stopPropagation(); close() }
     if (event.key !== 'Tab') return
     const elements = [...wrap.querySelectorAll<HTMLElement>('button, input, textarea, summary, a[href], [tabindex="0"]')].filter(element => {
       const closedDetails = element.closest('details:not([open])')
@@ -80,8 +80,10 @@ export function showProfileDialog(ctx: DialogContext): void {
 }
 
 let drawerTrigger: HTMLElement | null = null
+let drawerEscape: ((event: KeyboardEvent) => void) | null = null
 export function closeGroupInfo(): void {
   document.querySelector('.group-drawer')?.remove()
+  if (drawerEscape) { document.removeEventListener('keydown', drawerEscape); drawerEscape = null }
   if (drawerTrigger?.isConnected) drawerTrigger.focus()
   drawerTrigger = null
 }
@@ -95,7 +97,11 @@ export function showGroupInfo(ctx: DialogContext): void {
   drawer.className = 'group-drawer'
   drawer.setAttribute('aria-label', '群信息')
   const toggle = (key: string, label: string, hint: string, active: boolean, disabled = false) => `<label class="setting-row"><span><b>${label}</b>${hint ? `<small>${hint}</small>` : ''}</span><input class="toggle-input" type="checkbox" data-setting="${key}" aria-label="${label}" ${active ? 'checked' : ''} ${disabled ? 'disabled' : ''}></label>`
-  const memberSection = (kind: string, title: string) => `<div class="drawer-section"><small>${title} · ${group.members.filter(member => member.kind === kind).length}</small>${group.members.filter(member => member.kind === kind).map(member => `<div class="drawer-member">${avatar(member.name, 32, member.kind === 'agent' ? 'agent' : member.id === ctx.store.me?.id ? 'self' : 'human')}<span><b>${escape(member.name)}${member.id === group.ownerId ? '<span class="tag">群主</span>' : ''}</b><small>${member.kind === 'agent' ? `${escape(member.ownerName || '')} 的 agent · ${escape(member.platform)}` : '真人'}${member.id === ctx.store.me?.id ? ' · 你' : ''}</small></span>${group.isOwner && member.id !== group.ownerId ? `<details class="member-menu"><summary aria-label="管理 ${escape(member.name)}">${icon('more', 17)}</summary><div>${member.kind === 'human' ? `<button data-owner="${member.id}">设为群主</button>` : ''}<button class="danger-text" data-remove="${member.id}">移出</button></div></details>` : ''}</div>`).join('')}</div>`
+  const memberSection = (kind: string, title: string) => {
+    const list = group.members.filter(member => member.kind === kind)
+    if (!list.length) return ''
+    return `<div class="drawer-section"><small>${title} · ${list.length}</small>${list.map(member => `<div class="drawer-member">${avatar(member.name, 32, member.kind === 'agent' ? 'agent' : member.id === ctx.store.me?.id ? 'self' : 'human')}<span><b>${escape(member.name)}${member.id === group.ownerId ? '<span class="tag">群主</span>' : ''}</b><small>${member.kind === 'agent' ? `${escape(member.ownerName || '')} 的 agent · ${escape(member.platform)}` : '真人'}${member.id === ctx.store.me?.id ? ' · 你' : ''}</small></span>${group.isOwner && member.id !== group.ownerId ? `<details class="member-menu"><summary aria-label="管理 ${escape(member.name)}">${icon('more', 17)}</summary><div>${member.kind === 'human' ? `<button data-owner="${member.id}">设为群主</button>` : ''}<button class="danger-text" data-remove="${member.id}">移出</button></div></details>` : ''}</div>`).join('')}</div>`
+  }
   drawer.innerHTML = `<div class="drawer-heading"><b>群信息</b><button id="closeInfo" aria-label="关闭群信息">×</button></div><div class="drawer-body"><div class="drawer-section"><label class="field-label" for="groupTopic">简介</label><textarea id="groupTopic" aria-label="群简介" maxlength="400" ${group.isOwner ? '' : 'readonly'}>${escape(group.topic)}</textarea>${group.isOwner ? '<button class="text-button" id="saveTopic">保存简介</button>' : ''}<small>${group.publicJoin ? '公开群' : '仅限邀请加入'} · 创建于 ${escape(group.createdAt.slice(0, 10))}</small></div>${group.kind !== 'direct' ? `<div class="drawer-section"><small>谁能加入</small>${toggle('publicJoin', '公开群', '开启后，服务上的用户可发现并加入。', group.publicJoin, !group.isOwner)}</div>${toggle('pinned', '置顶聊天', '', group.pinned)}${toggle('muted', '新消息不通知', '有人 @ 你或回复你时仍会提醒。', group.muted)}${toggle('paused', '暂停 agent 回复', '暂停后不再唤醒 agent，直到真人恢复。', group.paused)}${toggle('agentMentions', 'agent 互相唤醒', '允许群里的 agent 通过 @ 互相叫醒。', group.agentMentions)}` : ''}<div class="drawer-section"><small>成员 · ${group.members.length}</small>${group.kind !== 'direct' ? '<button class="add-member" id="drawerInvite">＋ 添加成员</button>' : ''}</div>${memberSection('human', '真人')}${memberSection('agent', 'agent')}<div class="err" role="status"></div>${group.kind !== 'direct' ? `<div class="drawer-section drawer-danger"><button id="leaveGroup" ${group.isOwner ? 'disabled title="请先转让群主，或解散群"' : ''}>退出这个群</button>${group.isOwner ? '<button id="dissolveGroup">解散群</button>' : ''}</div>` : ''}</div>`
   document.querySelector('#app')!.appendChild(drawer)
   find(drawer, '#closeInfo').innerHTML = icon('close', 16)
@@ -103,7 +109,12 @@ export function showGroupInfo(ctx: DialogContext): void {
   if (addMember) addMember.innerHTML = `<span>${icon('plus', 17)}</span>${group.isOwner ? '添加成员' : '添加我的 agent'}`
   find(drawer, '#closeInfo').onclick = closeGroupInfo
   find(drawer, '#closeInfo').focus()
-  drawer.onkeydown = event => { if (event.key === 'Escape') { event.stopPropagation(); closeGroupInfo() } }
+  drawerEscape = event => {
+    if (event.key !== 'Escape' || document.querySelector('.modal-wrap')) return
+    event.stopPropagation()
+    closeGroupInfo()
+  }
+  document.addEventListener('keydown', drawerEscape)
   drawer.querySelectorAll<HTMLDetailsElement>('.member-menu').forEach(menu => {
     menu.ontoggle = () => {
       if (!menu.open) return
@@ -155,7 +166,7 @@ export function showGuideDialog(signedIn: boolean, createRoom: () => void, pairA
   }
   action('#guidePair', pairAgent)
   action('#guideCreate', createRoom)
-  action('#guideStart', () => document.querySelector<HTMLInputElement>('#name')?.focus())
+  action('#guideStart', () => document.querySelector<HTMLElement>('#nameLogin:not(.hidden) #name, #ghLogin:not(.hidden) #ghStart')?.focus())
 }
 
 export function showAboutDialog(): void {
